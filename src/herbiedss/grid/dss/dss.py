@@ -73,6 +73,7 @@ Notes
   instructions is raised if they are unavailable.
 """
 
+from datetime import timedelta
 from pathlib import Path
 from typing import Annotated
 
@@ -482,219 +483,218 @@ def dss(
                     # element_info.duration_value,
                 )
 
+                # grib interval
+                grib_interval: timedelta = resolved_eccodes_metadata.get("interval", 0)
+                grib_interval_sec = int(grib_interval.total_seconds())
+
                 with gdal.Open(src) as ds:
-                    band_num = 1
-                    band = ds.GetRasterBand(band_num)
-                    if band is None:
-                        raise RuntimeError(
-                            f"Could not open GRIB band {band_num}; skipping."
-                        )
-                    # band_meta = band.GetMetadata()
-                    src_nodata = band.GetNoDataValue()
+                    if ds is None:
+                        error_console.print(f"Dataset is None for source '{src}'.")
+                        continue
 
-                    # get the band, its metadata, dataset, and build a dss path
-                    band_vrt = gdal.Translate(
-                        "",
-                        ds,
-                        format="VRT",
-                        bandList=[band_num],
-                    )
-                    source_info = _source_grid_info(band_vrt)
-
-                    console.print(
-                        "[cyan]Source grid:[/cyan] "
-                        f"{source_info.projection_name}; "
-                        f"extent=({source_info.xmin:.6f}, {source_info.ymin:.6f}, "
-                        f"{source_info.xmax:.6f}, {source_info.ymax:.6f}); "
-                        f"resolution=({source_info.xres:.8f}, {source_info.yres:.8f}); "
-                        f"geographic={source_info.is_geographic}; "
-                        f"global={source_info.is_global}; "
-                        f"lon_0_360={source_info.uses_360_longitudes}"
-                    )
-
-                    if source_info.is_global and source_info.uses_360_longitudes:
-                        version_num = int(gdal.VersionInfo("VERSION_NUM"))
-
-                        if version_num < 3040000:
+                    for band_num in range(1, ds.RasterCount + 1):
+                        band = ds.GetRasterBand(band_num)
+                        if band is None:
                             raise RuntimeError(
-                                "This is a global GRIB grid with a 0..360 longitude axis. "
-                                "GDAL < 3.4 does not transparently rewrap it. Upgrade to GDAL "
-                                "3.4+ or add a longitude-normalization preprocessing step."
+                                f"could not open band number {band_num}; skipping"
                             )
 
-                        raise RuntimeError(
-                            "GDAL still exposed a global 0..360 longitude grid despite "
-                            "GRIB_ADJUST_LONGITUDE_RANGE=YES. Inspect the source extent and "
-                            "apply explicit longitude normalization before the target warp."
+                        src_nodata = band.GetNoDataValue()
+
+                        band_ds = band.GetDataset()
+                        source_info = _source_grid_info(band_ds)
+
+                        console.print(
+                            "[cyan]Source grid:[/cyan] "
+                            f"{source_info.projection_name}; "
+                            f"extent=({source_info.xmin:.6f}, {source_info.ymin:.6f}, "
+                            f"{source_info.xmax:.6f}, {source_info.ymax:.6f}); "
+                            f"resolution=({source_info.xres:.8f}, {source_info.yres:.8f}); "
+                            f"geographic={source_info.is_geographic}; "
+                            f"global={source_info.is_global}; "
+                            f"lon_0_360={source_info.uses_360_longitudes}"
                         )
 
-                    if band_vrt is None:
-                        raise RuntimeError(
-                            f"Could not build VRT for GRIB band {band_num}."
+                        if source_info.is_global and source_info.uses_360_longitudes:
+                            version_num = int(gdal.VersionInfo("VERSION_NUM"))
+
+                            if version_num < 3040000:
+                                raise RuntimeError(
+                                    "This is a global GRIB grid with a 0..360 longitude axis. "
+                                    "GDAL < 3.4 does not transparently rewrap it. Upgrade to GDAL "
+                                    "3.4+ or add a longitude-normalization preprocessing step."
+                                )
+
+                            raise RuntimeError(
+                                "GDAL still exposed a global 0..360 longitude grid despite "
+                                "GRIB_ADJUST_LONGITUDE_RANGE=YES. Inspect the source extent and "
+                                "apply explicit longitude normalization before the target warp."
+                            )
+
+                        src_srs = band_ds.GetSpatialRef()
+                        if src_srs is None:
+                            raise RuntimeError(
+                                f"band {band_num} has no source spatial reference.  Cannot safely reproject."
+                            )
+
+                        clip_kwargs = _gdal_warp_options(boundary, bbox_epsg)  # type: ignore
+                        clip_warp_options = clip_kwargs.pop("warpOptions", [])
+
+                        single_band_warp_kwargs = {
+                            "format": "MEM",
+                            "xRes": float(cellsize),
+                            "yRes": float(cellsize),
+                            "dstSRS": dst_srs.ExportToWkt(),
+                            "targetAlignedPixels": True,
+                            "resampleAlg": gdalconst.GRA_Bilinear,
+                            "copyMetadata": False,
+                            "multithread": True,
+                            "warpOptions": [
+                                "INIT_DEST=NO_DATA",
+                                "UNIFIED_SRC_NODATA=YES",
+                                *clip_warp_options,
+                            ],
+                            **clip_kwargs,
+                        }
+
+                        WARP_NODATA = np.float32(-9999.0)
+                        if src_nodata is not None:
+                            single_band_warp_kwargs["srcNodata"] = src_nodata
+
+                        single_band_warp_kwargs["dstNodata"] = float(WARP_NODATA)
+
+                        # warp
+                        warp_ds = gdal.Warp(
+                            "",  # empty string => no filename, return a Dataset
+                            band_ds,
+                            # srcSRS=src_srs.ExportToWkt(),
+                            **single_band_warp_kwargs,
                         )
 
-                    src_srs = band_vrt.GetSpatialRef()
-                    if src_srs is None:
-                        raise RuntimeError(
-                            f"GRIB band {band_num} has no source spatial reference. "
-                            "Cannot safely reproject it."
+                        if warp_ds is None:
+                            raise RuntimeError(
+                                f"GDAL warp failed for GRIB band {band_num}."
+                            )
+
+                        # read the data as an array from the warp.
+                        # have to flip the data for DSS
+                        # replace nodata value with NaN
+                        dst_nodata = warp_ds.GetRasterBand(band_num).GetNoDataValue()
+
+                        data = warp_ds.GetRasterBand(band_num).ReadAsArray()
+                        if data is None or data.ndim != 2:
+                            raise RuntimeError(
+                                f"Expected a 2-D result for GRIB band {band_num}; "
+                                f"got {None if data is None else data.shape}."
+                            )
+
+                        data = data.astype(np.float32, copy=False)
+                        # data = _dss_undefined_cells(data, dst_nodata)
+                        data = _to_dss_undefined(data, src_nodata, dst_nodata)
+
+                        if grib_interval_sec != 0:
+                            valid = (
+                                (data != dst_nodata)
+                                if not np.isnan(dst_nodata)
+                                else ~np.isnan(data)
+                            )
+                            data[valid] *= grib_interval_sec
+
+                        data = np.flipud(data)
+
+                        if data.ndim != 2:
+                            raise RuntimeError(
+                                f"Expected a 2-D raster after warp; got array shape {data.shape}."
+                            )
+
+                        gt = warp_ds.GetGeoTransform()
+                        x0, xres, rx, y0, ry, yres = gt
+
+                        if not np.isclose(rx, 0.0) or not np.isclose(ry, 0.0):
+                            raise RuntimeError(
+                                "Warp output has rotation terms; HEC-DSS gridded records require "
+                                "an unrotated grid."
+                            )
+
+                        if not np.isclose(xres, float(cellsize)):
+                            raise RuntimeError(
+                                f"Output x resolution is {xres}, expected {float(cellsize)}."
+                            )
+
+                        if not np.isclose(yres, -float(cellsize)):
+                            raise RuntimeError(
+                                f"Output y resolution is {yres}, expected {-float(cellsize)}."
+                            )
+
+                        xsize = warp_ds.RasterXSize
+                        ysize = warp_ds.RasterYSize
+
+                        xmin = x0
+                        ymin = y0 + ysize * yres
+
+                        llx_float = xmin / float(cellsize)
+                        lly_float = ymin / float(cellsize)
+
+                        if not np.isclose(llx_float, round(llx_float), atol=1e-7):
+                            raise RuntimeError(
+                                f"Output X origin {xmin} is not aligned to a {cellsize}-m DSS grid."
+                            )
+
+                        if not np.isclose(lly_float, round(lly_float), atol=1e-7):
+                            raise RuntimeError(
+                                f"Output Y origin {ymin} is not aligned to a {cellsize}-m DSS grid."
+                            )
+
+                        llx = round(llx_float)
+                        lly = round(lly_float)
+
+                        create_options = {
+                            "path": dss_path,
+                            "type": dss_grid_type.value,
+                            "dataType": resolver_info.dss_data_type.code,
+                            "lowerLeftCellX": llx,
+                            "lowerLeftCellY": lly,
+                            "numberOfCellsX": xsize,
+                            "numberOfCellsY": ysize,
+                            "srsName": dss_grid_type.name,
+                            "srsDefinitionType": 1,
+                            "srsDefinition": dst_srs_wkt,
+                            "dataUnits": units,
+                            "dataSource": "INTERNAL",
+                            "timeZoneID": time_zone.name,
+                            "timeZoneRawOffset": time_zone.value,
+                            "isInterval": 1,
+                            "isTimeStamped": 1,
+                            "cellSize": cellsize,
+                            "xCoordOfGridCellZero": 0.0,
+                            "yCoordOfGridCellZero": 0.0,
+                            "nullValue": DSS_UNDEFINED_VALUE,
+                            "data": data,
+                        }
+
+                        valid = data[data != DSS_UNDEFINED_VALUE]
+
+                        console.print(
+                            f"band={band_num}; shape={data.shape}; "
+                            f"ll_cell=({llx}, {lly}); "
+                            f"cellsize={cellsize}; "
+                            f"valid_cells={valid.size}; "
+                            f"min={np.nanmin(valid) if valid.size else 'NA'}; "
+                            f"max={np.nanmax(valid) if valid.size else 'NA'}"
                         )
+                        record = GriddedData.create(**create_options)
 
-                    clip_kwargs = _gdal_warp_options(boundary, bbox_epsg)  # type: ignore
-                    clip_warp_options = clip_kwargs.pop("warpOptions", [])
-
-                    single_band_warp_kwargs = {
-                        "format": "MEM",
-                        "xRes": float(cellsize),
-                        "yRes": float(cellsize),
-                        "dstSRS": dst_srs.ExportToWkt(),
-                        "targetAlignedPixels": True,
-                        "resampleAlg": gdalconst.GRA_Bilinear,
-                        "copyMetadata": False,
-                        "multithread": True,
-                        "warpOptions": [
-                            "INIT_DEST=NO_DATA",
-                            "UNIFIED_SRC_NODATA=YES",
-                            *clip_warp_options,
-                        ],
-                        **clip_kwargs,
-                    }
-
-                    WARP_NODATA = np.float32(-9999.0)
-                    if src_nodata is not None:
-                        single_band_warp_kwargs["srcNodata"] = src_nodata
-
-                    single_band_warp_kwargs["dstNodata"] = float(WARP_NODATA)
-
-                    # warp
-                    warp_ds = gdal.Warp(
-                        "",  # empty string => no filename, return a Dataset
-                        band_vrt,
-                        # srcSRS=src_srs.ExportToWkt(),
-                        **single_band_warp_kwargs,
-                    )
-
-                    if warp_ds is None:
-                        raise RuntimeError(
-                            f"GDAL warp failed for GRIB band {band_num}."
-                        )
-
-                    if warp_ds.RasterCount != 1:
-                        raise RuntimeError(
-                            f"Expected one output raster band for source band {band_num}; "
-                            f"got {warp_ds.RasterCount}."
-                        )
-
-                    # read the data as an array from the warp.
-                    # have to flip the data for DSS
-                    # replace nodata value with NaN
-                    dst_nodata = warp_ds.GetRasterBand(band_num).GetNoDataValue()
-
-                    data = warp_ds.GetRasterBand(1).ReadAsArray()
-                    if data is None or data.ndim != 2:
-                        raise RuntimeError(
-                            f"Expected a 2-D result for GRIB band {band_num}; "
-                            f"got {None if data is None else data.shape}."
-                        )
-
-                    data = data.astype(np.float32, copy=False)
-                    # data = _dss_undefined_cells(data, dst_nodata)
-                    data = _to_dss_undefined(data, src_nodata, dst_nodata)
-                    data = np.flipud(data)
-
-                    if data.ndim != 2:
-                        raise RuntimeError(
-                            f"Expected a 2-D raster after warp; got array shape {data.shape}."
-                        )
-
-                    gt = warp_ds.GetGeoTransform()
-                    x0, xres, rx, y0, ry, yres = gt
-
-                    if not np.isclose(rx, 0.0) or not np.isclose(ry, 0.0):
-                        raise RuntimeError(
-                            "Warp output has rotation terms; HEC-DSS gridded records require "
-                            "an unrotated grid."
-                        )
-
-                    if not np.isclose(xres, float(cellsize)):
-                        raise RuntimeError(
-                            f"Output x resolution is {xres}, expected {float(cellsize)}."
-                        )
-
-                    if not np.isclose(yres, -float(cellsize)):
-                        raise RuntimeError(
-                            f"Output y resolution is {yres}, expected {-float(cellsize)}."
-                        )
-
-                    xsize = warp_ds.RasterXSize
-                    ysize = warp_ds.RasterYSize
-
-                    xmin = x0
-                    ymin = y0 + ysize * yres
-
-                    llx_float = xmin / float(cellsize)
-                    lly_float = ymin / float(cellsize)
-
-                    if not np.isclose(llx_float, round(llx_float), atol=1e-7):
-                        raise RuntimeError(
-                            f"Output X origin {xmin} is not aligned to a {cellsize}-m DSS grid."
-                        )
-
-                    if not np.isclose(lly_float, round(lly_float), atol=1e-7):
-                        raise RuntimeError(
-                            f"Output Y origin {ymin} is not aligned to a {cellsize}-m DSS grid."
-                        )
-
-                    llx = round(llx_float)
-                    lly = round(lly_float)
-
-                    create_options = {
-                        "path": dss_path,
-                        "type": dss_grid_type.value,
-                        "dataType": resolver_info.dss_data_type.code,
-                        "lowerLeftCellX": llx,
-                        "lowerLeftCellY": lly,
-                        "numberOfCellsX": xsize,
-                        "numberOfCellsY": ysize,
-                        "srsName": dss_grid_type.name,
-                        "srsDefinitionType": 1,
-                        "srsDefinition": dst_srs_wkt,
-                        "dataUnits": units,
-                        "dataSource": "INTERNAL",
-                        "timeZoneID": time_zone.name,
-                        "timeZoneRawOffset": time_zone.value,
-                        "isInterval": 1,
-                        "isTimeStamped": 1,
-                        "cellSize": cellsize,
-                        "xCoordOfGridCellZero": 0.0,
-                        "yCoordOfGridCellZero": 0.0,
-                        "nullValue": DSS_UNDEFINED_VALUE,
-                        "data": data,
-                    }
-
-                    valid = data[data != DSS_UNDEFINED_VALUE]
-
-                    console.print(
-                        f"band={band_num}; shape={data.shape}; "
-                        f"ll_cell=({llx}, {lly}); "
-                        f"cellsize={cellsize}; "
-                        f"valid_cells={valid.size}; "
-                        f"min={np.nanmin(valid) if valid.size else 'NA'}; "
-                        f"max={np.nanmax(valid) if valid.size else 'NA'}"
-                    )
-                    record = GriddedData.create(**create_options)
-
-                    try:
-                        status = dss.put(record)
-                        if status != 0:
+                        try:
+                            status = dss.put(record)
+                            if status != 0:
+                                error_console.print(
+                                    f"DSS put() failed.  Status is {status}."
+                                )
+                            else:
+                                console.print(
+                                    f"[green]{date} F{hr:03d} written to DSS:[/green] {dss_path}"
+                                )
+                        except Exception as exc:  # noqa: BLE001
                             error_console.print(
-                                f"DSS put() failed.  Status is {status}."
+                                f"{date} F{hr:03d}: dss.put() failed: {exc}"
                             )
-                        else:
-                            console.print(
-                                f"[green]{date} F{hr:03d} written to DSS:[/green] {dss_path}"
-                            )
-                    except Exception as exc:  # noqa: BLE001
-                        error_console.print(
-                            f"{date} F{hr:03d}: dss.put() failed: {exc}"
-                        )

@@ -85,7 +85,7 @@ def parse_date_values(value: str, sep: str = ",") -> list[str]:
     return result
 
 
-def parse_option_values(value: str, sep: str = ",") -> list[int]:
+def parse_option_values(value: str, sep: str = ",", step: int = 1) -> list[int]:
     """Parse a delimited string of integers and ranges into a flat list of ints.
 
     Splits ``value`` on ``sep`` and, for each non-empty token, either
@@ -122,17 +122,33 @@ def parse_option_values(value: str, sep: str = ",") -> list[int]:
         to the caller as a raw ``ValueError`` rather than a
         ``typer.BadParameter``.
     """
+
+    if step <= 0:
+        raise ValueError("step must be greater than zero")
+
     result: list[int] = []
     for token in value.split(sep):
+
         token = token.strip()
         if not token:
             continue
+
+        tok_step = step
+        if ":" in token:
+            token, _, step_str = token.partition(":")
+            token = token.strip()
+            tok_step = int(step_str)
+            if tok_step <= 0:
+                raise ValueError("step must be greater than zero")
+
         if "-" in token[1:]:
             head, _, tail = token[1:].rpartition("-")
             head = token[0] + head
-            start, end = int(head), int(tail)
-            step = 1 if end >= start else -1
-            result.extend(range(start, end + step, step))
+            start = int(head)
+            end = int(tail)
+            direction = 1 if end >= start else -1
+            # Direction comes from start/end; step is treated as a magnatude
+            result.extend(range(start, end + direction, direction * abs(tok_step)))
         else:
             result.append(int(token))
     return result

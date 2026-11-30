@@ -20,3 +20,6 @@ wheels/
 
 # vs code settings.json
 */settings.json
+
+# jupyter notebook
+**/.ipynb_checkpoints

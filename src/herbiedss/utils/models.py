@@ -15,20 +15,45 @@ class ForecastIntervalRule:
         )
 
 
+_GFS_0P25 = (
+    ForecastIntervalRule(
+        first_fxx=1,
+        last_fxx=120,
+        step_hours=1,
+        interval_hours=1,
+    ),
+    ForecastIntervalRule(
+        first_fxx=123,
+        last_fxx=384,
+        step_hours=3,
+        interval_hours=3,
+    ),
+)
+
+_GFS_3H = ForecastIntervalRule(
+    first_fxx=3,
+    last_fxx=384,
+    step_hours=3,
+    interval_hours=3,
+)
+
 # Schedule supplied for your package.
 FORECAST_INTERVAL_POLICIES = {
-    ("gfs", "pgrb2.0p25"): (
-        ForecastIntervalRule(
-            first_fxx=1,
-            last_fxx=120,
-            step_hours=1,
-            interval_hours=1,
-        ),
-        ForecastIntervalRule(
-            first_fxx=123,
-            last_fxx=384,
-            step_hours=3,
-            interval_hours=3,
-        ),
-    ),
+    **{
+        ("gfs", product): _GFS_0P25
+        for product in (
+            "pgrb2.0p25",
+            "pgrb2b.0p25",
+        )
+    },
+    **{
+        ("gfs", product): _GFS_3H
+        for product in (
+            "pgrb2.0p50",
+            "pgrb2b.0p50",
+            "pgrb2.1p00",
+            "pgrb2b.1p00",
+            "pgrb2full.0p50",
+        )
+    },
 }
