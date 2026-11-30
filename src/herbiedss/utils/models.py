@@ -14,7 +14,7 @@ class ForecastIntervalRule:
             and (fxx - self.first_fxx) % self.step_hours == 0
         )
 
-
+# make sure these are tuples
 _GFS_0P25 = (
     ForecastIntervalRule(
         first_fxx=1,
@@ -35,7 +35,7 @@ _GFS_3H = ForecastIntervalRule(
     last_fxx=384,
     step_hours=3,
     interval_hours=3,
-)
+),
 
 # Schedule supplied for your package.
 FORECAST_INTERVAL_POLICIES = {
