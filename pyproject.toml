@@ -33,7 +33,7 @@
         "rioxarray>=0.23.0",
         "typer>=0.27.1",
         "GDAL==3.13.3 ; sys_platform == 'linux' and python_version == '3.13'",
-]
+    ]
 
 [project.scripts]
     herbiedss = "herbiedss.main:app"
@@ -50,6 +50,7 @@
 
 [dependency-groups]
     dev = ["cartopy>=0.25.0", "metpy>=1.7.1"]
+    notebooks = ["ipykernel>=7.4.0", "jupyterlab>=4.6.6"]
 
 [tool.uv.sources]
     gdal = [

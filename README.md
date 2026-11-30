@@ -247,4 +247,4 @@ For accumulated precipitation and other interval fields, check the GRIB metadata
 
 ## License
 
-MIT
+Released under the [MIT License](LICENSE).
