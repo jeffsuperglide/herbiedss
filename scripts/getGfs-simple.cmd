@@ -23,7 +23,7 @@ if not exist "%PY%" (
 )
 
 @rem using python to get the UTC forecast cycle from the current time
-for /f "usebackq delims=" %%I in (`%PY% -c "from datetime import datetime, timezone;from zoneinfo import ZoneInfo;d=datetime.now(ZoneInfo('America/Panama'));d=d.replace(hour=(d.hour//6)*6,minute=0,second=0,microsecond=0);print(d.replace(tzinfo=None).isoformat(timespec='minutes'))"`) do set "UTC_CYCLE=%%I"
+for /f "usebackq delims=" %%I in (`%PY% -c "from datetime import datetime, timezone, UTC, timedelta;d=datetime.now(UTC) - timedelta(hours=4);d=d.replace(hour=(d.hour//6)*6,minute=0,second=0,microsecond=0);print(d.replace(tzinfo=None).isoformat(timespec='minutes'))"`) do set "UTC_CYCLE=%%I"
 
 if not exist "%HERBIEDSS%.exe" (
   echo ERROR: Script not found: %HERBIEDSS%
@@ -35,11 +35,11 @@ echo ==== Executing herbiedss for model cycle %UTC_CYCLE% ====
 echo ==== Forecast hours !numbers! ====
 %HERBIEDSS% dss --date %UTC_CYCLE% ^
 --model gfs --product pgrb2full.0p50 ^
---fxx !numbers! --subset ":PRATE:surface:.* hour fcst:" ^
+--fxx !numbers! --subset ":PRATE:surface:.* hour ave fcst:" ^
 --boundary "-81.6251 6.8749 -77.8749 10.6251" --bbox-epsg 4326 ^
 --dssfile "C:\Users\Public\RTS\database\precipgrids.dss" ^
 --bpart "PANAMA" ^
---fpart "GFS-PGRB2.0P25"
+--fpart "GFS-PGRB2FULL.0P50"
 
 exit /b 0
 
