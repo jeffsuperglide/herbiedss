@@ -84,7 +84,7 @@ jobs:
           path: dist/
 
       - name: astral-sh/attest-action
-        uses: astral-sh/attest-action@v0.0.6
+        uses: astral-sh/attest-action@v0.0.7
 
       - name: Publish to PyPI
         run: uv publish
