@@ -78,6 +78,7 @@ from pathlib import Path
 from typing import Annotated
 
 import numpy as np
+import requests
 import typer
 from hecdss import HecDss
 from hecdss.gridded_data import GriddedData
@@ -93,7 +94,6 @@ from herbiedss.grid.dss.dss_helpers import (
 )
 from herbiedss.grid.dss.dssprops import (
     DSS_UNDEFINED_VALUE,
-    DssDataType,
     DssGridType,
     GridCellsize,
     GridSystem,
@@ -411,7 +411,12 @@ def dss(
                 kwargs["date"] = dt
                 kwargs["fxx"] = hr
 
-                H = Herbie(**kwargs)
+                H = None
+                try:
+                    H = Herbie(**kwargs)
+                except requests.exceptions.SSLError:
+                    error_console.print(f"SSLError: check 'fxx': {kwargs}")
+                    continue
 
                 # check DSS parts and create the path
                 _apart = grid_system.upper() if len(apart) <= 0 else apart.title()
