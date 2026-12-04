@@ -11,10 +11,8 @@ echo "%numbers%"| findstr /r /c:"^\"[0-9][0-9,:-]*\"$" >nul || goto usage
 @rem (single numbers like 6 are allowed by the check above)
 
 @rem setting the venv location
-set "HERBIEDSS=C:\Users\h3echjsg\repositories\herbiedss\.venv\Scripts\herbiedss"
-set "PY=C:\Users\h3echjsg\repositories\herbiedss\.venv\Scripts\python.exe"
-@REM  set "HERBIEDSS=C:\Users\Public\RTS\.venv\Scripts\herbiedss"
-@REM  set "PY=C:\Users\Public\RTS\.venv\Scripts\python.exe"
+set "HERBIEDSS=C:\Users\Public\RTS\.venv\Scripts\herbiedss"
+set "PY=C:\Users\Public\RTS\.venv\Scripts\python.exe"
 
 if not exist "%PY%" (
   echo ERROR: Python not found in .venv
