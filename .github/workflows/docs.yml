@@ -23,8 +23,8 @@ jobs:
     # env:
     #   UV_PYTHON: "3.13"
     steps:
-      - name: Install compiler
-        run: apt-get update && apt-get install -y build-essential
+    #   - name: Install compiler
+    #     run: apt-get update && apt-get install -y build-essential
 
       - name: actions/checkout
         uses: actions/checkout@v7
