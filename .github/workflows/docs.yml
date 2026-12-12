@@ -25,21 +25,25 @@ jobs:
     steps:
       - name: Install compiler
         run: apt-get update && apt-get install -y build-essential
-        
-      - uses: actions/checkout@v7
+
+      - name: actions/checkout
+        uses: actions/checkout@v7
         with:
           persist-credentials: false
 
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - name: astral-sh/setup-uv
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           enable-cache: false
-      - run: uv sync
-      - run: uv run python -c "from osgeo import gdal, gdal_array; print(gdal.__version__)"
+
+      - name: Build
+        run: uv build --no-sources
 
       - name: Build docs with pdoc
         run: uv run --group dev pdoc herbiedss.grid herbiedss.utils herbiedss.options herbiedss.state
 
-      - uses: actions/upload-pages-artifact@v4
+      - name: actions/upload-artifact
+        uses: actions/upload-pages-artifact@v4
         with:
           path: docs/
 
