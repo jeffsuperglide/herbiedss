@@ -18,26 +18,21 @@ concurrency:
 
 jobs:
   build:
-    runs-on: ubuntu-26.04
-    # container: ghcr.io/osgeo/gdal:ubuntu-small-3.13.3
+    runs-on: ubuntu-latest
+    container: ghcr.io/osgeo/gdal:ubuntu-small-3.13.3
     # env:
     #   UV_PYTHON: "3.13"
     steps:
-    #   - name: Install compiler
-    #     run: apt-get update && apt-get install -y build-essential
+      - name: Install system tools
+        run: apt-get update && apt-get install -y build-essential git
 
       - name: actions/checkout
         uses: actions/checkout@v7
         with:
           persist-credentials: false
-
-      - name: Install GDAL
-        run: |
-          sudo add-apt-repository -y ppa:ubuntugis/ubuntugis-unstable
-          sudo apt-get update
-          sudo apt-get install -y libgdal-dev gdal-bin
-          gdal-config --version
-          
+        
+      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      
       - name: astral-sh/setup-uv
         uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
