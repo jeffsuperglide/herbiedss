@@ -38,8 +38,9 @@ jobs:
         with:
           enable-cache: false
 
-      - name: Build
-        run: uv build --no-sources
+      - run: uv sync
+      # - name: Build
+      #   run: uv build --no-sources
 
       - name: Build docs with pdoc
         run: uv run --group dev pdoc herbiedss.grid herbiedss.utils herbiedss.options herbiedss.state
