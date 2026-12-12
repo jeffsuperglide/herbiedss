@@ -50,7 +50,11 @@
     style = "pep440"
 
 [dependency-groups]
-    dev = ["cartopy>=0.25.0", "metpy>=1.7.1"]
+    dev = [
+    "cartopy>=0.25.0",
+    "metpy>=1.7.1",
+    "pdoc>=16.0.0",
+]
     notebooks = ["ipykernel>=7.4.0", "jupyterlab>=4.6.6"]
 
 [tool.uv]
