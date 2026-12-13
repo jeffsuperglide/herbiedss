@@ -20,8 +20,8 @@ jobs:
   build:
     runs-on: ubuntu-latest
     container: ghcr.io/osgeo/gdal:ubuntu-small-3.13.3
-    # env:
-    #   UV_PYTHON: "3.13"
+    env:
+      UV_PYTHON: "3.13"
     steps:
       - name: Install system tools
         run: apt-get update && apt-get install -y build-essential git
@@ -31,19 +31,19 @@ jobs:
         with:
           persist-credentials: false
         
-      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      # - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
       
       - name: astral-sh/setup-uv
         uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           enable-cache: false
 
-      - run: uv sync
+      # - run: uv sync
       # - name: Build
       #   run: uv build --no-sources
 
       - name: Build docs with pdoc
-        run: uv run --group dev pdoc herbiedss.grid herbiedss.utils herbiedss.options herbiedss.state
+        run: uv run --group dev pdoc herbiedss.utils # herbiedss.utils herbiedss.options herbiedss.state
 
       - name: actions/upload-artifact
         uses: actions/upload-pages-artifact@v4
