@@ -38,20 +38,6 @@ jobs:
         uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           enable-cache: false
-
-      # - run: uv sync
-      # - name: Build
-      #   run: uv build --no-sources
-
-      # - name: Docs with crash trace
-      #   env:
-      #     PYTHONFAULTHANDLER: "1"
-      #   run: |
-      #     uv run python -c "from osgeo import gdal; print('osgeo ok')"
-      #     uv run python -c "import rasterio; print('rasterio ok')"
-      #     uv run python -c "import herbiedss.main; print('herbiedss ok')"
-      #     uv run pdoc herbiedss -o docs || echo "pdoc exit code $?"
-      #     ls -R docs
           
       - name: Build docs
         run: |
