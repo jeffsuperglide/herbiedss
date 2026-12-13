@@ -31,7 +31,7 @@ jobs:
         with:
           persist-credentials: false
         
-      # - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
       
       - name: astral-sh/setup-uv
         uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
