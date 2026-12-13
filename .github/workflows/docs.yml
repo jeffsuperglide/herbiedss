@@ -43,8 +43,17 @@ jobs:
       # - name: Build
       #   run: uv build --no-sources
 
-      - name: Build docs with pdoc
-        run: uv run --group dev pdoc --output-directory ./docs/ herbiedss.grid herbiedss.utils herbiedss.options herbiedss.state
+      - name: Docs with crash trace
+        env:
+          PYTHONFAULTHANDLER: "1"
+        run: |
+          uv run python -c "from osgeo import gdal; print('osgeo ok')"
+          uv run python -c "import rasterio; print('rasterio ok')"
+          uv run python -c "import herbiedss.main; print('herbiedss ok')"
+          uv run pdoc herbiedss -o docs
+          
+      # - name: Build docs with pdoc
+      #   run: uv run --group dev pdoc --output-directory ./docs/ herbiedss.grid herbiedss.utils herbiedss.options herbiedss.state
 
       - name: actions/upload-artifact
         uses: actions/upload-pages-artifact@v4
