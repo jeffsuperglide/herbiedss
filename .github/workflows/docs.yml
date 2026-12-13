@@ -22,6 +22,7 @@ jobs:
     container: ghcr.io/osgeo/gdal:ubuntu-small-3.13.3
     env:
       UV_PYTHON: "3.13"
+      UV_LINK_MODE: copy
     steps:
       - name: Install system tools
         run: apt-get update && apt-get install -y build-essential git
@@ -43,7 +44,7 @@ jobs:
       #   run: uv build --no-sources
 
       - name: Build docs with pdoc
-        run: uv run --group dev pdoc herbiedss.utils # herbiedss.utils herbiedss.options herbiedss.state
+        run: uv run --group dev pdoc --output-directory ./docs/ herbiedss.grid herbiedss.utils herbiedss.options herbiedss.state
 
       - name: actions/upload-artifact
         uses: actions/upload-pages-artifact@v4
